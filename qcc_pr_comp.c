@@ -9847,7 +9847,8 @@ pbool	QCC_PR_CompileFile (char *string, char *filename)
         printf("compiling inline function definitions for %s...\n", filename);
 
         pr_source_line = 0;
-        s_file = s_file2 = compilingfile = QCC_CopyString("<anonfuncs>");
+        compilingfile = "<anonfuncs>";
+        s_file = s_file2 = QCC_CopyString("<anonfuncs>");
 
         pr_file_p = pr_anonfunc_buf;
         QCC_PR_Lex();
