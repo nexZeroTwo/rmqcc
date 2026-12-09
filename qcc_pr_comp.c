@@ -556,6 +556,29 @@ QCC_opcode_t pr_opcodes[] =
 };
 
 
+// First statement of the function currently being compiled. Peephole
+// optimisations below scan it for jumps; 0 (scan everything) is always safe.
+int qcc_scope_first_statement;
+
+// True if any statement of the current function jumps to statement `target`.
+// Operand slots whose opcode type is NULL hold relative jump offsets (same rule
+// as the reachability check). Forward jumps are patched before the statement
+// they point to is emitted, so this sees them when that statement is emitted.
+static pbool QCC_StatementIsJumpTarget(int target)
+{
+	int st;
+	for (st = qcc_scope_first_statement; st < numstatements; st++)
+	{
+		if (pr_opcodes[statements[st].op].type_a == NULL && st + (signed)statements[st].a == target)
+			return true;
+		if (pr_opcodes[statements[st].op].type_b == NULL && st + (signed)statements[st].b == target)
+			return true;
+		if (pr_opcodes[statements[st].op].type_c == NULL && st + (signed)statements[st].c == target)
+			return true;
+	}
+	return false;
+}
+
 pbool OpAssignsToC(unsigned int op)
 {
 	// calls, switches and cases DON'T
@@ -2142,7 +2165,7 @@ QCC_def_t *QCC_PR_Statement (QCC_opcode_t *op, QCC_def_t *var_a, QCC_def_t *var_
 	{	//optimise based on last statement.
 		if (op - pr_opcodes == OP_IFNOT_I)
 		{
-			if (opt_shortenifnots && var_a && (statements[numstatements-1].op == OP_NOT_F || statements[numstatements-1].op == OP_NOT_FNC || statements[numstatements-1].op == OP_NOT_ENT))
+			if (opt_shortenifnots && var_a && var_a->temp && !QCC_StatementIsJumpTarget(numstatements) && (statements[numstatements-1].op == OP_NOT_F || statements[numstatements-1].op == OP_NOT_FNC || statements[numstatements-1].op == OP_NOT_ENT))
 			{
 				if (statements[numstatements-1].c == var_a->ofs)
 				{
@@ -2163,7 +2186,7 @@ QCC_def_t *QCC_PR_Statement (QCC_opcode_t *op, QCC_def_t *var_a, QCC_def_t *var_
 		}
 		else if (op - pr_opcodes == OP_IFNOT_F)
 		{
-			if (opt_shortenifnots && var_a && statements[numstatements-1].op == OP_NOT_F)
+			if (opt_shortenifnots && var_a && var_a->temp && !QCC_StatementIsJumpTarget(numstatements) && statements[numstatements-1].op == OP_NOT_F)
 			{
 				if (statements[numstatements-1].c == var_a->ofs)
 				{
@@ -2181,7 +2204,7 @@ QCC_def_t *QCC_PR_Statement (QCC_opcode_t *op, QCC_def_t *var_a, QCC_def_t *var_
 		}
 		else if (op - pr_opcodes == OP_IFNOT_S)
 		{
-			if (opt_shortenifnots && var_a && statements[numstatements-1].op == OP_NOT_S)
+			if (opt_shortenifnots && var_a && var_a->temp && !QCC_StatementIsJumpTarget(numstatements) && statements[numstatements-1].op == OP_NOT_S)
 			{
 				if (statements[numstatements-1].c == var_a->ofs)
 				{
@@ -2203,7 +2226,8 @@ QCC_def_t *QCC_PR_Statement (QCC_opcode_t *op, QCC_def_t *var_a, QCC_def_t *var_
 			// don't if it's a call, callH, switch or case
 			// && var_a->ofs >RESERVED_OFS)
 			if (OpAssignsToC(statements[numstatements-1].op) &&
-			    opt_assignments && var_a && var_a->ofs == statements[numstatements-1].c)
+			    opt_assignments && var_a && var_a->ofs == statements[numstatements-1].c &&
+			    !QCC_StatementIsJumpTarget(numstatements))
 			{
 				if (var_a->type->type == var_b->type->type)
 				{
@@ -7859,6 +7883,7 @@ QCC_function_t *QCC_PR_ParseImmediateStatements (QCC_type_t *type)
 	QCC_type_t *parm;
 	pbool needsdone=false;
 	freeoffset_t *oldfofs;
+	int saved_scope_first_statement;
 
 	conditional = 0;
 
@@ -7930,6 +7955,8 @@ QCC_function_t *QCC_PR_ParseImmediateStatements (QCC_type_t *type)
 	freeofs = oldfofs;
 
 	f->code = numstatements;
+	saved_scope_first_statement = qcc_scope_first_statement;
+	qcc_scope_first_statement = numstatements;
 
 	if (numparms > MAX_PARMS)
 	{
@@ -8078,6 +8105,7 @@ QCC_function_t *QCC_PR_ParseImmediateStatements (QCC_type_t *type)
 	}
 	QCC_PR_Lex ();
 
+	qcc_scope_first_statement = saved_scope_first_statement;
 	return f;
 }
 
