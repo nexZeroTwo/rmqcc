@@ -4693,6 +4693,13 @@ QCC_def_t	*QCC_PR_ParseValue (QCC_type_t *assumeclass, pbool allowarrayassign)
         }
 		else
 		{
+			// An unknown name is implicitly declared as a local only when it is
+			// assigned to (`x = expr;`). Anywhere else (a call, a read) it is a
+			// typo or a use before declaration: declaring it here would make an
+			// empty local that shadows the real definition (a later builtin
+			// declaration, say) and crashes at run time with "NULL function".
+			if(!explicitdecl && !(pr_token_type == tt_punct && !STRCMP(pr_token, "=")))
+				QCC_PR_ParseError (ERR_UNKNOWNVALUE, "Unknown value \"%s\"", name);
 			d = QCC_PR_GetDef (t, name, pr_scope, true, 1, false);
 			if(!d)
 				QCC_PR_ParseError (ERR_UNKNOWNVALUE, "Unknown value \"%s\"", name);
