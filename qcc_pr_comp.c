@@ -4420,6 +4420,20 @@ Returns the global ofs for the current token
 ============
 */
 
+/*
+ * A variable index into an array is compiled as a call to a generated
+ * ArrayGet* / ArraySet* function, which finds the array by its name among
+ * the globals. A local array has no such global: the generator found
+ * nothing and crashed, or found a global of the same name and used that
+ * array instead. Refuse it here, where the line is known.
+ */
+static void QCC_PR_CheckArrayCanEmulate(QCC_def_t *d)
+{
+	if (d->scope)
+		QCC_PR_ParseErrorPrintDef(ERR_BADARRAYINDEXTYPE, d,
+			"\"%s\" is a local array: an index that isn't a constant only works on a global array", d->name);
+}
+
 QCC_def_t	*QCC_PR_ParseValue (QCC_type_t *assumeclass, pbool allowarrayassign)
 {
 	QCC_def_t		*d, *od, *tmp, *idx;
@@ -4878,6 +4892,7 @@ QCC_def_t	*QCC_PR_ParseValue (QCC_type_t *assumeclass, pbool allowarrayassign)
 			/*if its assigned to, generate a functioncall to do the store*/
 			QCC_def_t *args[2], *funcretr, *rhs;
 
+			QCC_PR_CheckArrayCanEmulate(d);
 			d->references++;
 			funcretr = QCC_PR_GetDef(type_function, qcva("ArraySet*%s", d->name), NULL, true, 1, false);
 
@@ -4930,6 +4945,7 @@ QCC_def_t	*QCC_PR_ParseValue (QCC_type_t *assumeclass, pbool allowarrayassign)
 			/*emulate the array access using a function call to do the read for us*/
 			QCC_def_t *args[1], *funcretr;
 
+			QCC_PR_CheckArrayCanEmulate(d);
 			d->references++;
 
 			/*make sure the function type that we're calling exists*/
